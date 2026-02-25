@@ -13,8 +13,8 @@ import re
 # ==========================================================
 # 프로그램 정보 및 설정
 # ==========================================================
-PROGRAM_NAME = "Shift Sync (모던 UI 에디션)"
-VERSION = "v4.1" # 플레이스홀더 텍스트 색상 및 포커스 버그 수정
+PROGRAM_NAME = "Shift Sync" # [수정] 모던 UI 에디션 문구 제거
+VERSION = "v4.4" 
 CREATOR = "mOOnster"
 
 # 기본 설정용 구글 시트 ID
@@ -73,7 +73,6 @@ class ShiftSyncApp:
         self.main_frame.pack(fill=ctk.BOTH, expand=True, padx=20, pady=15)
         
         self.create_top_section()
-        self.create_url_section()
         self.create_middle_section()
         self.create_bottom_section()
 
@@ -92,17 +91,16 @@ class ShiftSyncApp:
         return {}
 
     def save_config(self):
-        current_url = self.entry_url.get().strip() if hasattr(self, 'entry_url') else self.saved_sheet_url
         data = {
             "key_path": self.key_file_path, 
             "key_raw_text": self.key_raw_text, 
-            "sheet_url": current_url
+            "sheet_url": self.saved_sheet_url
         }
         with open(CONFIG_FILE, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False, indent=4)
 
     def create_top_section(self):
         header_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
-        header_frame.pack(fill=ctk.X, pady=(0, 10))
+        header_frame.pack(fill=ctk.X, pady=(0, 15))
         
         bot_info_frame = ctk.CTkFrame(header_frame, fg_color="transparent")
         bot_info_frame.pack(side=tk.LEFT)
@@ -122,20 +120,9 @@ class ShiftSyncApp:
         self.lbl_key_status = ctk.CTkLabel(key_status_frame, text="확인 중...", font=ctk.CTkFont(family="맑은 고딕", size=12))
         self.lbl_key_status.pack(side=tk.LEFT, padx=(0, 10))
         
-        btn_key = ctk.CTkButton(key_status_frame, text="JSON 키 설정", command=self.open_key_settings, font=ctk.CTkFont(family="맑은 고딕", size=12), width=100, fg_color="#E2E8F0", text_color="#0F172A", hover_color="#CBD5E1")
-        btn_key.pack(side=tk.RIGHT)
+        btn_settings = ctk.CTkButton(key_status_frame, text="⚙️ 환경 설정", command=self.open_settings, font=ctk.CTkFont(family="맑은 고딕", size=12, weight="bold"), width=110, fg_color="#E2E8F0", text_color="#0F172A", hover_color="#CBD5E1")
+        btn_settings.pack(side=tk.RIGHT)
         self.update_key_display()
-
-    def create_url_section(self):
-        url_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
-        url_frame.pack(fill=ctk.X, pady=(0, 15))
-        
-        ctk.CTkLabel(url_frame, text="🔗 대상 시트 주소:", font=ctk.CTkFont(family="맑은 고딕", size=13, weight="bold")).pack(side=tk.LEFT)
-        
-        self.entry_url = ctk.CTkEntry(url_frame, font=ctk.CTkFont(family="맑은 고딕", size=12), height=35, corner_radius=6)
-        self.entry_url.pack(side=tk.LEFT, fill=ctk.X, expand=True, padx=(10, 0))
-        self.entry_url.insert(0, self.saved_sheet_url)
-        self.entry_url.bind("<FocusOut>", lambda e: self.save_config())
 
     def create_middle_section(self):
         content_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
@@ -161,7 +148,6 @@ class ShiftSyncApp:
         self.tree.heading("task", text="업무")
         self.tree.heading("assignee", text="담당인원")
         self.tree.heading("status", text="종료여부") 
-        # [핵심] 제목 부분이라도 눈에 띄게 강조
         self.tree.heading("request", text="📌 요청사항 (더블클릭)") 
         
         self.tree.column("date", width=90, anchor="center")
@@ -181,14 +167,13 @@ class ShiftSyncApp:
         self.tree.bind("<Double-1>", self.on_tree_double_click)
         self.tree.bind("<Button-1>", self.on_tree_click) 
         
-        # [핵심] 진한 회색으로 placeholder_text_color 강제 지정
         self.entry_request = ctk.CTkEntry(
             left_frame, 
             font=ctk.CTkFont(family="맑은 고딕", size=13), 
             height=45, 
             corner_radius=8,
             placeholder_text=self.PLACEHOLDER_TEXT, 
-            placeholder_text_color="#64748B", # 진한 회색
+            placeholder_text_color="#64748B", 
             border_color="#CBD5E1",
             fg_color="#FFFBEB",
             text_color="#0F172A"
@@ -222,16 +207,19 @@ class ShiftSyncApp:
         )
         btn_send.pack(fill=tk.BOTH, expand=True, pady=(10, 0))
 
+    def set_entry_text(self, text=""):
+        self.entry_request.delete(0, "end")
+        if text:
+            self.entry_request.insert(0, text)
+        else:
+            self.entry_request.focus_set()
+            self.tree.focus_set()
+
     def on_tree_select(self, event):
         selected_item = self.tree.selection()
         if not selected_item: return
         item_values = self.tree.item(selected_item[0], "values")
-        
-        self.entry_request.delete(0, tk.END)
-        if item_values[5]: 
-            self.entry_request.insert(0, item_values[5])
-        else:
-            self.main_frame.focus_set() # [핵심] 포커스를 강제로 해제하여 안내문구가 다시 뜨게 만듦
+        self.set_entry_text(item_values[5])
 
     def on_tree_click(self, event):
         region = self.tree.identify("region", event.x, event.y)
@@ -270,11 +258,7 @@ class ShiftSyncApp:
             current_values[5] = new_value 
             self.tree.item(item_id, values=current_values)
             if self.tree.selection() and self.tree.selection()[0] == item_id:
-                self.entry_request.delete(0, tk.END)
-                if new_value:
-                    self.entry_request.insert(0, new_value)
-                else:
-                    self.main_frame.focus_set()
+                self.set_entry_text(new_value)
             entry.destroy()
 
         def cancel_edit(event=None): entry.destroy()
@@ -330,21 +314,42 @@ class ShiftSyncApp:
         self.lbl_bot_email.configure(text=self.bot_email, text_color="#DC2626" if "잘못된" in self.bot_email else "#64748B")
         self.lbl_key_status.configure(text="❌ 키 미등록", text_color="#DC2626")
 
-    def open_key_settings(self):
+    def open_settings(self):
         win = ctk.CTkToplevel(self.root)
-        win.title("JSON 키 설정")
-        win.geometry("500x400")
+        win.title("⚙️ 시스템 환경 설정")
+        win.geometry("550x500")
         win.transient(self.root)
         
-        ctk.CTkLabel(win, text="[방법 1] 파일 선택", font=ctk.CTkFont(family="맑은 고딕", size=13, weight="bold")).pack(anchor="w", padx=20, pady=(20, 5))
+        ctk.CTkLabel(win, text="🔗 대상 시트 주소 (근무표)", font=ctk.CTkFont(family="맑은 고딕", size=14, weight="bold"), text_color="#0F172A").pack(anchor="w", padx=20, pady=(20, 5))
+        
+        url_frame = ctk.CTkFrame(win, fg_color="transparent")
+        url_frame.pack(fill=ctk.X, padx=20)
+        
+        self.settings_url_entry = ctk.CTkEntry(url_frame, font=ctk.CTkFont(family="맑은 고딕", size=12), height=35)
+        self.settings_url_entry.pack(side=tk.LEFT, fill=ctk.X, expand=True, padx=(0, 10))
+        self.settings_url_entry.insert(0, self.saved_sheet_url)
+        
+        btn_save_url = ctk.CTkButton(url_frame, text="주소 저장", width=80, command=self.save_url_from_settings, font=ctk.CTkFont(family="맑은 고딕", size=12, weight="bold"), fg_color="#16A34A", hover_color="#15803D")
+        btn_save_url.pack(side=tk.RIGHT)
+
+        ctk.CTkLabel(win, text="────────────────────────────────────────", text_color="#CBD5E1").pack(pady=15)
+
+        ctk.CTkLabel(win, text="🔑 구글 서비스 계정 인증 (JSON)", font=ctk.CTkFont(family="맑은 고딕", size=14, weight="bold"), text_color="#0F172A").pack(anchor="w", padx=20, pady=(5, 5))
+        
+        ctk.CTkLabel(win, text="[방법 1] 파일 선택", font=ctk.CTkFont(family="맑은 고딕", size=12, weight="bold")).pack(anchor="w", padx=30, pady=(10, 5))
         ctk.CTkButton(win, text="📂 JSON 키 파일 찾기", command=lambda: self.select_key_file_internal(win), fg_color="#475569", hover_color="#334155").pack(anchor="w", padx=40)
         
-        ctk.CTkLabel(win, text="[방법 2] 직접 붙여넣기", font=ctk.CTkFont(family="맑은 고딕", size=13, weight="bold")).pack(anchor="w", padx=20, pady=(20, 5))
-        text_area = ctk.CTkTextbox(win, height=120, corner_radius=6, border_width=1, border_color="#CBD5E1")
-        text_area.pack(fill=ctk.X, padx=20)
+        ctk.CTkLabel(win, text="[방법 2] 직접 붙여넣기", font=ctk.CTkFont(family="맑은 고딕", size=12, weight="bold")).pack(anchor="w", padx=30, pady=(15, 5))
+        text_area = ctk.CTkTextbox(win, height=100, corner_radius=6, border_width=1, border_color="#CBD5E1")
+        text_area.pack(fill=ctk.X, padx=30)
         if self.key_raw_text: text_area.insert("1.0", self.key_raw_text)
         
-        ctk.CTkButton(win, text="💾 텍스트 키 저장", command=lambda: self.save_raw_key_internal(win, text_area.get("1.0", tk.END)), fg_color="#2563EB", hover_color="#1D4ED8").pack(pady=20)
+        ctk.CTkButton(win, text="💾 텍스트 키 저장", command=lambda: self.save_raw_key_internal(win, text_area.get("1.0", tk.END)), fg_color="#2563EB", hover_color="#1D4ED8").pack(pady=15)
+
+    def save_url_from_settings(self):
+        self.saved_sheet_url = self.settings_url_entry.get().strip()
+        self.save_config()
+        messagebox.showinfo("저장 완료", "시트 주소가 안전하게 반영되었습니다.")
 
     def select_key_file_internal(self, win):
         file_path = filedialog.askopenfilename(filetypes=[("JSON files", "*.json")])
@@ -376,7 +381,7 @@ class ShiftSyncApp:
         return gspread.authorize(creds)
 
     def get_target_spreadsheet_id(self):
-        url = self.entry_url.get().strip()
+        url = self.saved_sheet_url 
         if not url: return DEFAULT_SPREADSHEET_ID
         
         match = re.search(r'/d/([a-zA-Z0-9-_]+)', url)
@@ -399,8 +404,7 @@ class ShiftSyncApp:
         
         for item in self.tree.get_children(): self.tree.delete(item)
         
-        self.entry_request.delete(0, tk.END)
-        self.main_frame.focus_set() # [핵심] 불러올 때도 포커스를 초기화하여 문구를 띄웁니다.
+        self.set_entry_text("") 
             
         try:
             gc = self.get_gspread_client()
@@ -456,7 +460,7 @@ class ShiftSyncApp:
             
         except Exception as e:
             self.log(f" ❌ 오류 발생: 주소가 올바른지 확인하세요.\n{e}")
-            messagebox.showerror("오류", f"데이터를 불러오는 중 문제가 발생했습니다.\n시트 주소(URL)가 올바른지 확인하세요.")
+            messagebox.showerror("오류", f"데이터를 불러오는 중 문제가 발생했습니다.\n우측 상단의 [환경 설정]에서 시트 주소(URL)가 올바른지 확인하세요.")
 
     def send_all_requests(self):
         self.save_config() 
@@ -482,12 +486,12 @@ class ShiftSyncApp:
                 assignee_data[assignee].append((item_id, vals))
 
             tab_colors = [
-                {"red": 0.8, "green": 0.9, "blue": 1.0}, # 파스텔 블루
-                {"red": 1.0, "green": 0.9, "blue": 0.6}, # 파스텔 옐로우
-                {"red": 0.8, "green": 1.0, "blue": 0.8}, # 파스텔 그린
-                {"red": 1.0, "green": 0.8, "blue": 0.8}, # 파스텔 레드
-                {"red": 0.9, "green": 0.8, "blue": 1.0}, # 파스텔 퍼플
-                {"red": 1.0, "green": 0.8, "blue": 0.9}  # 파스텔 핑크
+                {"red": 0.8, "green": 0.9, "blue": 1.0}, 
+                {"red": 1.0, "green": 0.9, "blue": 0.6}, 
+                {"red": 0.8, "green": 1.0, "blue": 0.8}, 
+                {"red": 1.0, "green": 0.8, "blue": 0.8}, 
+                {"red": 0.9, "green": 0.8, "blue": 1.0}, 
+                {"red": 1.0, "green": 0.8, "blue": 0.9}  
             ]
             color_idx = 0
 
@@ -568,8 +572,7 @@ class ShiftSyncApp:
             
             for item in items: self.tree.delete(item)
             
-            self.entry_request.delete(0, tk.END)
-            self.main_frame.focus_set() # [핵심] 전송 후에도 포커스를 초기화합니다.
+            self.set_entry_text("") 
             
             self.log(f" ✅ 모든 개인 탭 갱신 및 원본 동기화가 완료되었습니다!")
             messagebox.showinfo("완료", "시트 전송 및 탭 색상 지정이 성공적으로 완료되었습니다.")
