@@ -1,5 +1,6 @@
 import tkinter as tk
-from tkinter import scrolledtext, filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
+import customtkinter as ctk 
 import pandas as pd
 import gspread
 from google.oauth2.service_account import Credentials
@@ -7,56 +8,27 @@ import os
 import io
 import datetime
 import json
-import subprocess
-import ctypes
+import re
 
 # ==========================================================
 # 프로그램 정보 및 설정
 # ==========================================================
-PROGRAM_NAME = "Bridge Rang (브릿지랑)"
-VERSION = "v2.15" # v2.15: 한글 가이드 시스템 제거 및 UI 안정화
+PROGRAM_NAME = "Shift Sync (모던 UI 에디션)"
+VERSION = "v4.1" # 플레이스홀더 텍스트 색상 및 포커스 버그 수정
 CREATOR = "mOOnster"
-OUTPUT_FOLDER_NAME = "브릿지랑"
 
-APP_DIR = os.path.join(os.getenv('APPDATA', os.path.expanduser('~')), 'BridgeRang')
+# 기본 설정용 구글 시트 ID
+DEFAULT_SPREADSHEET_ID = "1RQPJ5hfNEMoUffswVEoNJr86gxTa1FxhpcGctEvyM_I"
+
+# 앱 데이터 저장 경로
+APP_DIR = os.path.join(os.getenv('APPDATA', os.path.expanduser('~')), 'ShiftSync')
 if not os.path.exists(APP_DIR):
     os.makedirs(APP_DIR)
 CONFIG_FILE = os.path.join(APP_DIR, "config.json")
 
-# --- UI 색상 테마 설정 ---
-BTN_BG = "#E2E8F0"
-BTN_FG = "#0F172A"
-ACTION_BG = "#2563EB"
-ACTION_FG = "#FFFFFF"
-BORDER_COLOR = "#CBD5E1"
-
-def open_folder_and_select(file_path):
-    try:
-        file_path = os.path.normpath(os.path.abspath(file_path))
-        dir_path = os.path.dirname(file_path)
-
-        ole32 = ctypes.windll.ole32
-        shell32 = ctypes.windll.shell32
-
-        shell32.ILCreateFromPathW.argtypes = [ctypes.c_wchar_p]
-        shell32.ILCreateFromPathW.restype = ctypes.c_void_p
-        shell32.SHOpenFolderAndSelectItems.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
-        shell32.ILFree.argtypes = [ctypes.c_void_p]
-
-        ole32.CoInitialize(None)
-        dir_pidl = shell32.ILCreateFromPathW(dir_path)
-        file_pidl = shell32.ILCreateFromPathW(file_path)
-
-        if dir_pidl and file_pidl:
-            pidl_array = (ctypes.c_void_p * 1)(file_pidl)
-            shell32.SHOpenFolderAndSelectItems(dir_pidl, 1, pidl_array, 0)
-            shell32.ILFree(dir_pidl)
-            shell32.ILFree(file_pidl)
-        else:
-            subprocess.Popen(f'explorer /select,"{file_path}"')
-        ole32.CoUninitialize()
-    except Exception:
-        subprocess.Popen(f'explorer /select,"{file_path}"')
+# CustomTkinter 기본 테마 설정
+ctk.set_appearance_mode("Light")  
+ctk.set_default_color_theme("blue")  
 
 class CreateToolTip(object):
     def __init__(self, widget, text='widget info'):
@@ -74,47 +46,43 @@ class CreateToolTip(object):
         self.tw.wm_overrideredirect(True)
         self.tw.wm_geometry("+%d+%d" % (x, y))
         label = tk.Label(self.tw, text=self.text, justify='left',
-                       background="#ffffe0", relief='solid', borderwidth=1,
-                       font=("맑은 고딕", 9, "normal"), padx=8, pady=8)
+                       background="#1E293B", fg="white", relief='flat',
+                       font=("맑은 고딕", 9, "normal"), padx=10, pady=5)
         label.pack(ipadx=1)
 
     def close(self, event=None):
         if self.tw:
             self.tw.destroy()
 
-class InvoiceSorterApp:
+class ShiftSyncApp:
     def __init__(self, root):
         self.root = root
         self.root.title(f"{PROGRAM_NAME} {VERSION}")
-        self.root.geometry("800x720")
+        self.root.geometry("1000x780")
+        self.root.minsize(900, 700)
         
-        self.selected_file_path = None
-        self.url_entries = []
         self.bot_email = "연결된 키 없음"
+        self.PLACEHOLDER_TEXT = "💡 리스트 선택 후 요청사항을 입력하세요. (더블클릭 시 직접 수정 가능)"
         
         config = self.load_config()
-        raw_urls = config.get("urls", [])
-        self.warehouse_urls = [url for url in raw_urls if url.strip()]
         self.key_file_path = config.get("key_path", "")
         self.key_raw_text = config.get("key_raw_text", "")
+        self.saved_sheet_url = config.get("sheet_url", f"https://docs.google.com/spreadsheets/d/{DEFAULT_SPREADSHEET_ID}/edit")
         
-        self.main_frame = tk.Frame(root, padx=20, pady=10)
-        self.main_frame.pack(fill=tk.BOTH, expand=True)
-        self.open_folder_var = tk.BooleanVar(value=True)
+        self.main_frame = ctk.CTkFrame(root, fg_color="transparent")
+        self.main_frame.pack(fill=ctk.BOTH, expand=True, padx=20, pady=15)
         
         self.create_top_section()
-        self.add_separator()
+        self.create_url_section()
         self.create_middle_section()
-        self.add_separator()
         self.create_bottom_section()
 
-        self.root.bind_all("<MouseWheel>", self._on_mousewheel)
         self.check_initial_status()
 
     def check_initial_status(self):
         self.update_key_display()
         if "@" in self.bot_email: self.log(f"▶ {PROGRAM_NAME} 가동 준비 완료")
-        else: self.log(f"⚠️ [주의] 인증 키가 설정되지 않았습니다. 상단의 [JSON 키 설정]을 먼저 완료해주세요.")
+        else: self.log(f"⚠️ [주의] 인증 키가 설정되지 않았습니다.")
 
     def load_config(self):
         if os.path.exists(CONFIG_FILE):
@@ -124,91 +92,223 @@ class InvoiceSorterApp:
         return {}
 
     def save_config(self):
-        current_urls = [entry.get().strip() for entry in self.url_entries if entry.get().strip()]
-        data = {"urls": current_urls, "key_path": self.key_file_path, "key_raw_text": self.key_raw_text}
+        current_url = self.entry_url.get().strip() if hasattr(self, 'entry_url') else self.saved_sheet_url
+        data = {
+            "key_path": self.key_file_path, 
+            "key_raw_text": self.key_raw_text, 
+            "sheet_url": current_url
+        }
         with open(CONFIG_FILE, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False, indent=4)
 
     def create_top_section(self):
-        header_frame = tk.Frame(self.main_frame)
-        header_frame.pack(fill=tk.X, pady=(0, 5))
-        bot_info_frame = tk.Frame(header_frame)
-        bot_info_frame.pack(side=tk.LEFT)
-        tk.Label(bot_info_frame, text="🤖 봇 계정:", font=("맑은 고딕", 9, "bold")).pack(side=tk.LEFT)
-        self.lbl_bot_email = tk.Label(bot_info_frame, text=self.bot_email, font=("맑은 고딕", 9), fg="blue", cursor="hand2")
-        self.lbl_bot_email.pack(side=tk.LEFT, padx=(5, 2))
-        self.lbl_bot_email.bind("<Button-1>", lambda e: self.copy_bot_email())
-        self.lbl_info_icon = tk.Label(bot_info_frame, text="ⓘ", font=("맑은 고딕", 10, "bold"), fg="#555", cursor="hand2")
-        self.lbl_info_icon.pack(side=tk.LEFT)
-        CreateToolTip(self.lbl_info_icon, "⚠️ 시트 공유 방법: 봇 계정 메일을 구글 시트 [공유]에서 [편집자]로 초대하세요.")
+        header_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
+        header_frame.pack(fill=ctk.X, pady=(0, 10))
         
-        key_status_frame = tk.Frame(header_frame)
+        bot_info_frame = ctk.CTkFrame(header_frame, fg_color="transparent")
+        bot_info_frame.pack(side=tk.LEFT)
+        
+        ctk.CTkLabel(bot_info_frame, text="🤖 봇 계정:", font=ctk.CTkFont(family="맑은 고딕", size=13, weight="bold")).pack(side=tk.LEFT)
+        self.lbl_bot_email = ctk.CTkLabel(bot_info_frame, text=self.bot_email, font=ctk.CTkFont(family="맑은 고딕", size=13), text_color="#2563EB", cursor="hand2")
+        self.lbl_bot_email.pack(side=tk.LEFT, padx=(5, 5))
+        self.lbl_bot_email.bind("<Button-1>", lambda e: self.copy_bot_email())
+        
+        lbl_info_icon = ctk.CTkLabel(bot_info_frame, text="ⓘ", font=ctk.CTkFont(size=14, weight="bold"), text_color="#64748B", cursor="hand2")
+        lbl_info_icon.pack(side=tk.LEFT)
+        CreateToolTip(lbl_info_icon, "⚠️ 시트 공유 방법: 봇 계정 메일을 구글 시트 [공유]에서 [편집자]로 초대하세요.")
+        
+        key_status_frame = ctk.CTkFrame(header_frame, fg_color="transparent")
         key_status_frame.pack(side=tk.RIGHT)
-        self.lbl_key_status = tk.Label(key_status_frame, text="확인 중...", font=("맑은 고딕", 9))
-        self.lbl_key_status.pack(side=tk.LEFT, padx=(0, 8))
-        self.status_tooltip = CreateToolTip(self.lbl_key_status, "⚠️ 보안 주의사항: 분실/유출 금지!")
-        btn_key = tk.Button(key_status_frame, text="JSON 키 설정", command=self.open_key_settings, font=("맑은 고딕", 9), relief="flat", bg=BTN_BG, fg=BTN_FG, padx=8, cursor="hand2")
+        
+        self.lbl_key_status = ctk.CTkLabel(key_status_frame, text="확인 중...", font=ctk.CTkFont(family="맑은 고딕", size=12))
+        self.lbl_key_status.pack(side=tk.LEFT, padx=(0, 10))
+        
+        btn_key = ctk.CTkButton(key_status_frame, text="JSON 키 설정", command=self.open_key_settings, font=ctk.CTkFont(family="맑은 고딕", size=12), width=100, fg_color="#E2E8F0", text_color="#0F172A", hover_color="#CBD5E1")
         btn_key.pack(side=tk.RIGHT)
         self.update_key_display()
 
-        settings_section = tk.Frame(self.main_frame)
-        settings_section.pack(fill=tk.X, pady=(0, 5))
-        self.settings_collapsed = False
+    def create_url_section(self):
+        url_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
+        url_frame.pack(fill=ctk.X, pady=(0, 15))
         
-        self.settings_header_btn = tk.Button(settings_section, text="▼ 창고 리스트", anchor="w", command=self.toggle_settings_section, relief="flat", font=("맑은 고딕", 9, "bold"), bg="#F8FAFC", fg="#333333", pady=5)
-        self.settings_header_btn.pack(fill=tk.X)
+        ctk.CTkLabel(url_frame, text="🔗 대상 시트 주소:", font=ctk.CTkFont(family="맑은 고딕", size=13, weight="bold")).pack(side=tk.LEFT)
         
-        self.settings_content = tk.Frame(settings_section, padx=10, pady=10, highlightbackground=BORDER_COLOR, highlightthickness=1)
-        self.settings_content.pack(fill=tk.X)
-        
-        scroll_container = tk.Frame(self.settings_content)
-        scroll_container.pack(fill=tk.X, expand=True)
-        self.canvas = tk.Canvas(scroll_container, height=90, highlightthickness=0)
-        self.scrollbar = tk.Scrollbar(scroll_container, orient="vertical", command=self.canvas.yview)
-        self.scrollable_frame = tk.Frame(self.canvas)
-        self.canvas_window = self.canvas.create_window((0, 0), window=self.scrollable_frame, anchor="nw")
-        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfig(self.canvas_window, width=e.width))
-        self.canvas.configure(yscrollcommand=self.scrollbar.set)
-        self.canvas.pack(side="left", fill="both", expand=True)
-        self.scrollbar.pack(side="right", fill="y")
-        self.scrollable_frame.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
-        self.url_container = self.scrollable_frame
-        
-        for url in self.warehouse_urls: self.add_url_entry(url)
-        while len(self.url_entries) < 2: self.add_url_entry("")
-        
-        btn_frame = tk.Frame(self.settings_content)
-        btn_frame.pack(fill=tk.X, pady=(5, 0))
-        tk.Button(btn_frame, text="➕ 창고 추가", command=lambda: self.add_url_entry(""), relief="flat", bg=BTN_BG, fg=BTN_FG, cursor="hand2", padx=10).pack(side=tk.LEFT)
-        tk.Button(btn_frame, text="💾 URL 저장", command=self.save_config_manual, relief="flat", bg=BTN_BG, fg=BTN_FG, cursor="hand2", padx=10).pack(side=tk.RIGHT)
+        self.entry_url = ctk.CTkEntry(url_frame, font=ctk.CTkFont(family="맑은 고딕", size=12), height=35, corner_radius=6)
+        self.entry_url.pack(side=tk.LEFT, fill=ctk.X, expand=True, padx=(10, 0))
+        self.entry_url.insert(0, self.saved_sheet_url)
+        self.entry_url.bind("<FocusOut>", lambda e: self.save_config())
 
-    def add_url_entry(self, url_value):
-        row_frame = tk.Frame(self.url_container)
-        row_frame.pack(fill=tk.X, pady=2)
-        idx = len(self.url_entries) + 1
-        lbl = tk.Label(row_frame, text=f"{idx}창고:", width=6, anchor="w", font=("맑은 고딕", 9))
-        lbl.pack(side=tk.LEFT)
-        del_btn = tk.Button(row_frame, text="x", width=2, relief="flat", fg="#EF4444", bg="#FEE2E2", font=("맑은 고딕", 8, "bold"), cursor="hand2")
-        del_btn.pack(side=tk.RIGHT, padx=(5,0))
-        entry = tk.Entry(row_frame, font=("맑은 고딕", 9), relief="solid", bd=1)
-        entry.insert(0, url_value)
-        entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=2)
-        entry.bind("<Button-3>", self.show_context_menu)
-        del_btn.config(command=lambda f=row_frame, e=entry: self.remove_url_entry(f, e))
-        self.url_entries.append(entry)
-        row_frame.lbl = lbl
+    def create_middle_section(self):
+        content_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
+        content_frame.pack(fill=ctk.BOTH, expand=True)
+        
+        left_frame = ctk.CTkFrame(content_frame, fg_color="transparent")
+        left_frame.pack(side=tk.LEFT, fill=ctk.BOTH, expand=True, padx=(0, 15))
+        
+        style = ttk.Style()
+        style.theme_use("default")
+        style.configure("Treeview.Heading", font=("맑은 고딕", 10, "bold"), background="#F1F5F9", foreground="#0F172A", relief="flat", padding=5)
+        style.configure("Treeview", font=("맑은 고딕", 10), rowheight=30, borderwidth=0, relief="flat", background="#FFFFFF", fieldbackground="#FFFFFF")
+        style.map('Treeview', background=[('selected', '#DBEAFE')], foreground=[('selected', '#1E3A8A')])
+        
+        tree_frame = ctk.CTkFrame(left_frame, corner_radius=8, fg_color="#FFFFFF", border_width=1, border_color="#E2E8F0")
+        tree_frame.pack(side=tk.TOP, fill=ctk.BOTH, expand=True, pady=(0, 10))
+        
+        columns = ("date", "shop", "task", "assignee", "status", "request")
+        self.tree = ttk.Treeview(tree_frame, columns=columns, show="headings", selectmode="browse")
+        
+        self.tree.heading("date", text="날짜")
+        self.tree.heading("shop", text="상호")
+        self.tree.heading("task", text="업무")
+        self.tree.heading("assignee", text="담당인원")
+        self.tree.heading("status", text="종료여부") 
+        # [핵심] 제목 부분이라도 눈에 띄게 강조
+        self.tree.heading("request", text="📌 요청사항 (더블클릭)") 
+        
+        self.tree.column("date", width=90, anchor="center")
+        self.tree.column("shop", width=120, anchor="center")
+        self.tree.column("task", width=150, anchor="w")
+        self.tree.column("assignee", width=70, anchor="center")
+        self.tree.column("status", width=70, anchor="center")
+        self.tree.column("request", width=220, anchor="w")
+        
+        scrollbar = ttk.Scrollbar(tree_frame, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scrollbar.set)
+        
+        self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(2,0), pady=2)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y, pady=2, padx=(0,2))
+        
+        self.tree.bind("<<TreeviewSelect>>", self.on_tree_select)
+        self.tree.bind("<Double-1>", self.on_tree_double_click)
+        self.tree.bind("<Button-1>", self.on_tree_click) 
+        
+        # [핵심] 진한 회색으로 placeholder_text_color 강제 지정
+        self.entry_request = ctk.CTkEntry(
+            left_frame, 
+            font=ctk.CTkFont(family="맑은 고딕", size=13), 
+            height=45, 
+            corner_radius=8,
+            placeholder_text=self.PLACEHOLDER_TEXT, 
+            placeholder_text_color="#64748B", # 진한 회색
+            border_color="#CBD5E1",
+            fg_color="#FFFBEB",
+            text_color="#0F172A"
+        )
+        self.entry_request.pack(fill=tk.X, side=tk.BOTTOM)
+        self.entry_request.bind("<KeyRelease>", self.update_tree_request_from_text)
+        
+        right_frame = ctk.CTkFrame(content_frame, width=200, fg_color="transparent")
+        right_frame.pack(side=tk.RIGHT, fill=tk.Y)
+        right_frame.pack_propagate(False) 
+        
+        btn_load = ctk.CTkButton(
+            right_frame, 
+            text="불러오기\n(전체 갱신)", 
+            command=self.load_tasks, 
+            font=ctk.CTkFont(family="맑은 고딕", size=16, weight="bold"),
+            fg_color="#2563EB", 
+            hover_color="#1D4ED8",
+            corner_radius=12
+        )
+        btn_load.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
+        
+        btn_send = ctk.CTkButton(
+            right_frame, 
+            text="개인별 탭\n일괄 전송", 
+            command=self.send_all_requests, 
+            font=ctk.CTkFont(family="맑은 고딕", size=16, weight="bold"),
+            fg_color="#16A34A", 
+            hover_color="#15803D",
+            corner_radius=12
+        )
+        btn_send.pack(fill=tk.BOTH, expand=True, pady=(10, 0))
 
-    def _on_mousewheel(self, event):
-        self.canvas.yview_scroll(int(-1*(event.delta/120)), "units")
-    
-    def toggle_settings_section(self):
-        if self.settings_collapsed:
-            self.settings_content.pack(fill=tk.X)
-            self.settings_header_btn.config(text="▼ 창고 리스트")
-            self.settings_collapsed = False
+    def on_tree_select(self, event):
+        selected_item = self.tree.selection()
+        if not selected_item: return
+        item_values = self.tree.item(selected_item[0], "values")
+        
+        self.entry_request.delete(0, tk.END)
+        if item_values[5]: 
+            self.entry_request.insert(0, item_values[5])
         else:
-            self.settings_content.pack_forget()
-            self.settings_header_btn.config(text="▶ 창고 리스트")
-            self.settings_collapsed = True
+            self.main_frame.focus_set() # [핵심] 포커스를 강제로 해제하여 안내문구가 다시 뜨게 만듦
+
+    def on_tree_click(self, event):
+        region = self.tree.identify("region", event.x, event.y)
+        if region != "cell": return
+        column = self.tree.identify_column(event.x)
+        if column == "#5": 
+            item_id = self.tree.identify_row(event.y)
+            if not item_id: return
+            current_vals = list(self.tree.item(item_id, "values"))
+            current_status = current_vals[4]
+            current_vals[4] = "☑" if current_status == "☐" else "☐"
+            self.tree.item(item_id, values=current_vals)
+
+    def on_tree_double_click(self, event):
+        region = self.tree.identify("region", event.x, event.y)
+        if region != "cell": return
+        column = self.tree.identify_column(event.x)
+        if column != "#6": return 
+            
+        item_id = self.tree.identify_row(event.y)
+        if not item_id: return
+        bbox = self.tree.bbox(item_id, column)
+        if not bbox: return
+        x, y, width, height = bbox
+        current_value = self.tree.item(item_id, "values")[5]
+
+        entry = ctk.CTkEntry(self.tree, font=ctk.CTkFont(family="맑은 고딕", size=11), corner_radius=0, border_width=2, border_color="#2563EB", width=width, height=height)
+        entry.place(x=x, y=y)
+        entry.insert(0, current_value)
+        entry.select_range(0, tk.END)
+        entry.focus_set()
+
+        def save_edit(event=None):
+            new_value = entry.get()
+            current_values = list(self.tree.item(item_id, "values"))
+            current_values[5] = new_value 
+            self.tree.item(item_id, values=current_values)
+            if self.tree.selection() and self.tree.selection()[0] == item_id:
+                self.entry_request.delete(0, tk.END)
+                if new_value:
+                    self.entry_request.insert(0, new_value)
+                else:
+                    self.main_frame.focus_set()
+            entry.destroy()
+
+        def cancel_edit(event=None): entry.destroy()
+        entry.bind("<Return>", save_edit)
+        entry.bind("<FocusOut>", save_edit) 
+        entry.bind("<Escape>", cancel_edit)
+ 
+    def update_tree_request_from_text(self, event):
+        selected_item = self.tree.selection()
+        if not selected_item: return
+        new_text = self.entry_request.get()
+            
+        current_values = list(self.tree.item(selected_item[0], "values"))
+        current_values[5] = new_text
+        self.tree.item(selected_item[0], values=current_values)
+
+    def create_bottom_section(self):
+        bottom_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
+        bottom_frame.pack(fill=ctk.BOTH, expand=False, pady=(15,0))
+        
+        self.log_box = ctk.CTkTextbox(
+            bottom_frame, 
+            font=ctk.CTkFont(family="Consolas", size=11), 
+            height=120, 
+            fg_color="#1E293B", 
+            text_color="#F8FAFC",
+            corner_radius=8,
+            state="disabled"
+        )
+        self.log_box.pack(fill=ctk.BOTH, expand=True)
+        
+        footer = ctk.CTkFrame(self.main_frame, fg_color="transparent")
+        footer.pack(fill=ctk.X, pady=(5,0))
+        ctk.CTkLabel(footer, text=f"제작자: {CREATOR}", font=ctk.CTkFont(family="맑은 고딕", size=11), text_color="#94A3B8").pack(anchor="e")
 
     def update_key_display(self):
         key_content = None
@@ -223,21 +323,28 @@ class InvoiceSorterApp:
             email = key_content.get("client_email")
             if email:
                 self.bot_email = email
-                self.lbl_bot_email.config(text=self.bot_email, fg="#2563EB")
-                self.lbl_key_status.config(text="✅ 인증 완료", fg="#16A34A")
+                self.lbl_bot_email.configure(text=self.bot_email, text_color="#2563EB")
+                self.lbl_key_status.configure(text="✅ 인증 완료", text_color="#16A34A")
                 return
         self.bot_email = "잘못된 키" if (self.key_file_path or self.key_raw_text) else "연결된 키 없음"
-        self.lbl_bot_email.config(text=self.bot_email, fg="#DC2626" if "잘못된" in self.bot_email else "gray")
-        self.lbl_key_status.config(text="❌ 키 미등록", fg="#DC2626")
+        self.lbl_bot_email.configure(text=self.bot_email, text_color="#DC2626" if "잘못된" in self.bot_email else "#64748B")
+        self.lbl_key_status.configure(text="❌ 키 미등록", text_color="#DC2626")
 
     def open_key_settings(self):
-        win = tk.Toplevel(self.root); win.title("JSON 키 설정"); win.geometry("500x350")
-        tk.Label(win, text="[방법 1] 파일 선택", font=("맑은 고딕", 9, "bold")).pack(anchor="w", padx=20, pady=(15, 5))
-        tk.Button(win, text="📂 JSON 키 파일 찾기", command=lambda: self.select_key_file_internal(win), relief="flat", bg=BTN_BG).pack(anchor="w", padx=40)
-        tk.Label(win, text="[방법 2] 직접 붙여넣기", font=("맑은 고딕", 9, "bold")).pack(anchor="w", padx=20, pady=(20, 5))
-        text_area = scrolledtext.ScrolledText(win, height=8, relief="solid", bd=1); text_area.pack(fill=tk.X, padx=20)
-        if self.key_raw_text: text_area.insert(tk.END, self.key_raw_text)
-        tk.Button(win, text="💾 텍스트 키 저장", command=lambda: self.save_raw_key_internal(win, text_area.get("1.0", tk.END)), relief="flat", bg=BTN_BG).pack(pady=10)
+        win = ctk.CTkToplevel(self.root)
+        win.title("JSON 키 설정")
+        win.geometry("500x400")
+        win.transient(self.root)
+        
+        ctk.CTkLabel(win, text="[방법 1] 파일 선택", font=ctk.CTkFont(family="맑은 고딕", size=13, weight="bold")).pack(anchor="w", padx=20, pady=(20, 5))
+        ctk.CTkButton(win, text="📂 JSON 키 파일 찾기", command=lambda: self.select_key_file_internal(win), fg_color="#475569", hover_color="#334155").pack(anchor="w", padx=40)
+        
+        ctk.CTkLabel(win, text="[방법 2] 직접 붙여넣기", font=ctk.CTkFont(family="맑은 고딕", size=13, weight="bold")).pack(anchor="w", padx=20, pady=(20, 5))
+        text_area = ctk.CTkTextbox(win, height=120, corner_radius=6, border_width=1, border_color="#CBD5E1")
+        text_area.pack(fill=ctk.X, padx=20)
+        if self.key_raw_text: text_area.insert("1.0", self.key_raw_text)
+        
+        ctk.CTkButton(win, text="💾 텍스트 키 저장", command=lambda: self.save_raw_key_internal(win, text_area.get("1.0", tk.END)), fg_color="#2563EB", hover_color="#1D4ED8").pack(pady=20)
 
     def select_key_file_internal(self, win):
         file_path = filedialog.askopenfilename(filetypes=[("JSON files", "*.json")])
@@ -255,167 +362,223 @@ class InvoiceSorterApp:
         if "@" in self.bot_email:
             self.root.clipboard_clear(); self.root.clipboard_append(self.bot_email); messagebox.showinfo("완료", "복사되었습니다.")
 
-    def remove_url_entry(self, frame, entry):
-        if entry in self.url_entries: self.url_entries.remove(entry)
-        frame.destroy()
-        for i, ent in enumerate(self.url_entries):
-            if hasattr(ent.master, 'lbl'): ent.master.lbl.config(text=f"{i+1}창고:")
-
-    def save_config_manual(self):
-        self.save_config(); messagebox.showinfo("저장", "저장되었습니다.")
-
-    def create_middle_section(self):
-        middle_frame = tk.Frame(self.main_frame, padx=10, pady=10, highlightbackground=BORDER_COLOR, highlightthickness=1)
-        middle_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 5))
-        
-        tk.Label(middle_frame, text="데이터 입력", font=("맑은 고딕", 9, "bold"), fg="#333333").pack(anchor="w", pady=(0, 10))
-        
-        file_select_row = tk.Frame(middle_frame)
-        file_select_row.pack(fill=tk.X)
-        file_select_row.columnconfigure(0, weight=1)
-        file_select_row.columnconfigure(1, weight=1)
-        left_cell = tk.Frame(file_select_row)
-        right_cell = tk.Frame(file_select_row)
-        left_cell.grid(row=0, column=0, sticky="w")
-        right_cell.grid(row=0, column=1, sticky="e")
-        
-        btn_select = tk.Button(left_cell, text="📂 원본 엑셀 찾기", command=self.select_file, relief="flat", bg=BTN_BG, fg=BTN_FG, cursor="hand2", padx=10, pady=3)
-        btn_select.pack(side=tk.LEFT)
-        self.file_path_label = tk.Label(left_cell, text="선택된 파일 없음", fg="gray", font=("맑은 고딕", 9))
-        self.file_path_label.pack(side=tk.LEFT, padx=10)
-        
-        start_btn = tk.Button(right_cell, text="🚀 분류 시작", bg=ACTION_BG, fg=ACTION_FG, font=("맑은 고딕", 12, "bold"), height=2, width=15, relief="flat", cursor="hand2", command=self.start_sorting)
-        start_btn.pack(side=tk.RIGHT)
-        tk.Checkbutton(right_cell, text="완료 후 폴더 열기", variable=self.open_folder_var, font=("맑은 고딕", 9)).pack(side=tk.RIGHT, padx=(0, 10))
-        
-        paste_frame = tk.Frame(middle_frame)
-        paste_frame.pack(fill=tk.X, pady=(15, 2))
-        tk.Label(paste_frame, text="직접 붙여넣기:", font=("맑은 고딕", 9)).pack(side=tk.LEFT)
-        
-        # [핵심 수정] 입력 초기화 클릭 시 파일과 텍스트 모두 깨끗하게 비우기
-        self.reset_label = tk.Label(paste_frame, text="입력 초기화", font=("맑은 고딕", 9, "underline"), fg="#64748B", cursor="hand2")
-        self.reset_label.pack(side=tk.LEFT, padx=10)
-        self.reset_label.bind("<Button-1>", lambda e: self.clear_all_inputs())
-        
-        self.text_input = tk.Text(middle_frame, height=6, relief="solid", bd=1, font=("맑은 고딕", 9))
-        self.text_input.pack(fill=tk.BOTH, expand=True)
-        
-        # [핵심 수정] 텍스트 창에 무언가 입력/붙여넣기 되면 자동으로 기존 파일 선택 취소
-        self.text_input.bind("<KeyPress>", self.clear_file_selection)
-        self.text_input.bind("<<Paste>>", self.clear_file_selection)
-        self.text_input.bind("<Button-3>", self.show_context_menu)
-
-    # [새로운 함수] 파일 선택과 텍스트 창 동시 초기화
-    def clear_all_inputs(self):
-        self.text_input.delete("1.0", tk.END)
-        self.selected_file_path = None
-        self.file_path_label.config(text="선택된 파일 없음", fg="gray")
-
-    # [새로운 함수] 텍스트 입력 시 기존 파일 선택 취소
-    def clear_file_selection(self, event=None):
-        if self.selected_file_path:
-            self.selected_file_path = None
-            self.file_path_label.config(text="선택된 파일 없음", fg="gray")
-
-    def show_context_menu(self, event):
-        menu = tk.Menu(self.root, tearoff=0)
-        menu.add_command(label="복사", command=lambda: self.root.focus_get().event_generate('<<Copy>>'))
-        menu.add_command(label="붙여넣기", command=lambda: self.root.focus_get().event_generate('<<Paste>>'))
-        menu.add_separator()
-        menu.add_command(label="모두 선택", command=lambda: self.root.focus_get().event_generate('<<SelectAll>>'))
-        menu.post(event.x_root, event.y_root)
-
-    def create_bottom_section(self):
-        bottom_frame = tk.Frame(self.main_frame); bottom_frame.pack(fill=tk.BOTH, expand=True)
-        tk.Frame(bottom_frame, height=10).pack(fill=tk.X)
-        self.log_box = scrolledtext.ScrolledText(bottom_frame, bg="#1E293B", fg="#F8FAFC", height=8, state='disabled', font=("Consolas", 9), relief="flat"); self.log_box.pack(fill=tk.BOTH, expand=True)
-        footer = tk.Frame(bottom_frame); footer.pack(fill=tk.X, pady=(5,0))
-        tk.Label(footer, text=f"제작자: {CREATOR}", font=("맑은 고딕", 9), fg="#94A3B8").pack(anchor="e")
-
     def log(self, message):
-        self.log_box.config(state='normal'); self.log_box.insert(tk.END, f"{message}\n"); self.log_box.see(tk.END); self.log_box.config(state='disabled'); self.root.update()
+        self.log_box.configure(state="normal")
+        self.log_box.insert("end", f"{message}\n")
+        self.log_box.see("end")
+        self.log_box.configure(state="disabled")
+        self.root.update()
 
-    def select_file(self):
-        f = filedialog.askopenfilename(filetypes=[("Excel files", "*.xlsx;*.xls")])
-        if f: 
-            self.selected_file_path = f
-            self.file_path_label.config(text=os.path.basename(f), fg="black")
-            # [핵심 수정] 파일을 선택하면 기존 텍스트 창 비우기
-            self.text_input.delete("1.0", tk.END)
+    def get_gspread_client(self):
+        scope = ['https://spreadsheets.google.com/feeds', 'https://www.googleapis.com/auth/drive']
+        if self.key_file_path: creds = Credentials.from_service_account_file(self.key_file_path, scopes=scope)
+        else: creds = Credentials.from_service_account_info(json.loads(self.key_raw_text), scopes=scope)
+        return gspread.authorize(creds)
 
-    def start_sorting(self):
-        self.save_config()
-        if not self.key_file_path and not self.key_raw_text:
-             messagebox.showerror("오류", "키를 먼저 설정하세요."); return
-
-        txt = self.text_input.get("1.0", tk.END).strip()
-        if not self.selected_file_path and not txt:
-             messagebox.showwarning("주의", "분류할 엑셀 파일을 선택하거나\n데이터를 직접 붙여넣어주세요."); return
-             
-        self.log(f"\n[작업 시작] {datetime.datetime.now().strftime('%H:%M:%S')}")
+    def get_target_spreadsheet_id(self):
+        url = self.entry_url.get().strip()
+        if not url: return DEFAULT_SPREADSHEET_ID
         
-        # [기능 추가] 현재 분석하는 소스가 무엇인지 로그에 명확히 표기
-        if txt:
-            self.log(" 📄 [데이터 소스] 붙여넣기 한 텍스트 데이터를 분석합니다.")
-        elif self.selected_file_path:
-            self.log(f" 📁 [데이터 소스] {os.path.basename(self.selected_file_path)} 파일을 분석합니다.")
+        match = re.search(r'/d/([a-zA-Z0-9-_]+)', url)
+        if match: return match.group(1)
+        
+        if len(url) > 20 and "http" not in url: return url
+        
+        return DEFAULT_SPREADSHEET_ID
 
+    def get_target_worksheet_dynamic(self, doc):
+        names_to_try = ["근무표의 사본", "근무표사본", "근무표", "Sheet1", "시트1"]
+        for name in names_to_try:
+            try: return doc.worksheet(name)
+            except: pass
+        return doc.get_worksheet(0)
+
+    def load_tasks(self):
+        self.save_config() 
+        self.log(f"\n[작업 시작] 미마감 업무를 모두 불러옵니다...")
+        
+        for item in self.tree.get_children(): self.tree.delete(item)
+        
+        self.entry_request.delete(0, tk.END)
+        self.main_frame.focus_set() # [핵심] 불러올 때도 포커스를 초기화하여 문구를 띄웁니다.
+            
         try:
-            scope = ['https://spreadsheets.google.com/feeds', 'https://www.googleapis.com/auth/drive']
-            if self.key_file_path: creds = Credentials.from_service_account_file(self.key_file_path, scopes=scope)
-            else: creds = Credentials.from_service_account_info(json.loads(self.key_raw_text), scopes=scope)
-            gc = gspread.authorize(creds)
-            urls = [e.get().strip() for e in self.url_entries if e.get().strip()]
-            warehouse_sets = []
-            for i, url in enumerate(urls):
+            gc = self.get_gspread_client()
+            sheet_id = self.get_target_spreadsheet_id()
+            doc = gc.open_by_key(sheet_id)
+            
+            try: sheet = self.get_target_worksheet_dynamic(doc)
+            except Exception as e: self.log(f" ❌ 원본 시트를 찾을 수 없습니다: {e}"); return
+
+            all_values = sheet.get_all_values()
+            if not all_values or len(all_values) < 7: 
+                self.log(" ⚠️ 시트에 유효한 데이터가 없습니다."); return
+            
+            task_row = all_values[2] 
+            header_row_idx = -1
+            header_row = []
+            
+            for i in range(2, min(10, len(all_values))):
+                row_str = [str(x).strip() for x in all_values[i]]
+                if "담당인원" in row_str:
+                    header_row_idx = i
+                    header_row = row_str
+                    break
+            
+            if header_row_idx == -1:
+                self.log(" ⚠️ '담당인원' 헤더 행을 찾을 수 없습니다."); return
+
+            assignee_cols = [i for i, x in enumerate(header_row) if x == "담당인원"]
+            count = 0
+            data_start_idx = header_row_idx + 2
+            
+            for r_idx in range(data_start_idx, len(all_values)):
+                row = all_values[r_idx]
+                if len(row) < 2: continue
+                date_val = row[0].strip()
+                shop_val = row[1].strip()
+                if not date_val: continue
+
+                for c_idx in assignee_cols:
+                    if c_idx + 1 >= len(row): continue
+                    assignee = row[c_idx].strip()
+                    if assignee.upper() in ["TRUE", "FALSE"]: continue
+                    status = str(row[c_idx+1]).strip().upper()
+                    
+                    if assignee and status == "FALSE":
+                        task_name = task_row[c_idx].strip() if c_idx < len(task_row) else f"업무({c_idx})"
+                        item_id = f"{r_idx + 1}_{c_idx + 1}"
+                        values = (date_val, shop_val, task_name, assignee, "☐", "")
+                        self.tree.insert("", "end", iid=item_id, values=values)
+                        count += 1
+            
+            self.log(f" ✅ 총 {count}건의 미마감 업무를 불러왔습니다.")
+            
+        except Exception as e:
+            self.log(f" ❌ 오류 발생: 주소가 올바른지 확인하세요.\n{e}")
+            messagebox.showerror("오류", f"데이터를 불러오는 중 문제가 발생했습니다.\n시트 주소(URL)가 올바른지 확인하세요.")
+
+    def send_all_requests(self):
+        self.save_config() 
+        items = self.tree.get_children()
+        if not items:
+            messagebox.showinfo("알림", "전송할 데이터가 없습니다."); return
+
+        if not messagebox.askyesno("전송 확인", f"총 {len(items)}건의 작업을 각 개인별 탭으로 나누어 전송하시겠습니까?"):
+            return
+            
+        try:
+            gc = self.get_gspread_client()
+            sheet_id = self.get_target_spreadsheet_id()
+            doc = gc.open_by_key(sheet_id)
+            import gspread.utils 
+            
+            assignee_data = {}
+            for item_id in items:
+                vals = self.tree.item(item_id, "values")
+                assignee = vals[3]
+                if assignee not in assignee_data:
+                    assignee_data[assignee] = []
+                assignee_data[assignee].append((item_id, vals))
+
+            tab_colors = [
+                {"red": 0.8, "green": 0.9, "blue": 1.0}, # 파스텔 블루
+                {"red": 1.0, "green": 0.9, "blue": 0.6}, # 파스텔 옐로우
+                {"red": 0.8, "green": 1.0, "blue": 0.8}, # 파스텔 그린
+                {"red": 1.0, "green": 0.8, "blue": 0.8}, # 파스텔 레드
+                {"red": 0.9, "green": 0.8, "blue": 1.0}, # 파스텔 퍼플
+                {"red": 1.0, "green": 0.8, "blue": 0.9}  # 파스텔 핑크
+            ]
+            color_idx = 0
+
+            headers = ["날짜", "상호", "업무", "담당인원", "요청사항", "종료여부"]
+            all_checkbox_requests = []
+            
+            self.log(" 🚀 개인별 탭 생성을 시작합니다...")
+            for assignee, tasks in assignee_data.items():
+                sheet_name = f"{assignee}(근무요청)" 
                 try:
-                    d = gc.open_by_url(url).get_worksheet(0).col_values(5)[1:]
-                    warehouse_sets.append(set(str(x).strip() for x in d if str(x).strip()))
-                    self.log(f" ✅ {i+1}창고: 등록번호 {len(warehouse_sets[-1])}개 확인")
-                except: self.log(f" ❌ {i+1}창고 연동 실패")
+                    req_sheet = doc.worksheet(sheet_name)
+                    req_sheet.clear() 
+                except gspread.WorksheetNotFound:
+                    req_sheet = doc.add_worksheet(title=sheet_name, rows=100, cols=6)
+
+                rows_to_append = [headers]
+                for _, vals in tasks:
+                    is_closed = True if vals[4] == "☑" else False 
+                    rows_to_append.append([vals[0], vals[1], vals[2], vals[3], vals[5], is_closed])
+                
+                req_sheet.update(values=rows_to_append, range_name='A1', value_input_option='USER_ENTERED')
+                
+                current_color = tab_colors[color_idx % len(tab_colors)]
+                color_idx += 1
+
+                all_checkbox_requests.append({
+                    "setDataValidation": {
+                        "range": {
+                            "sheetId": req_sheet.id,
+                            "startRowIndex": 1,
+                            "endRowIndex": len(rows_to_append),
+                            "startColumnIndex": 5, 
+                            "endColumnIndex": 6
+                        },
+                        "rule": {"condition": {"type": "BOOLEAN"}, "showCustomUi": True}
+                    }
+                })
+                
+                all_checkbox_requests.append({
+                    "updateSheetProperties": {
+                        "properties": {
+                            "sheetId": req_sheet.id,
+                            "tabColor": current_color
+                        },
+                        "fields": "tabColor"
+                    }
+                })
+                self.log(f"   - '{sheet_name}' 탭 전송 완료.")
+
+            org_sheet = self.get_target_worksheet_dynamic(doc)
+            updates = []
             
-            df = None
-            if txt:
-                try: df = pd.read_csv(io.StringIO(txt), sep='\t', dtype=str)
-                except: df = pd.read_csv(io.StringIO(txt), dtype=str)
-            elif self.selected_file_path: df = pd.read_excel(self.selected_file_path, dtype=str)
+            for item_id in items:
+                vals = self.tree.item(item_id, "values")
+                is_closed = True if vals[4] == "☑" else False 
+                r_str, c_str = item_id.split('_')
+                r, c = int(r_str), int(c_str)
+                status_col = c + 1
+                cell_a1 = gspread.utils.rowcol_to_a1(r, status_col)
+                updates.append({'range': cell_a1, 'values': [[is_closed]]})
+                
+                all_checkbox_requests.append({
+                    "setDataValidation": {
+                        "range": {
+                            "sheetId": org_sheet.id,
+                            "startRowIndex": r - 1,
+                            "endRowIndex": r,
+                            "startColumnIndex": status_col - 1,
+                            "endColumnIndex": status_col
+                        },
+                        "rule": {"condition": {"type": "BOOLEAN"}, "showCustomUi": True}
+                    }
+                })
             
-            if df is not None:
-                target_col = df.columns[4] if len(df.columns) >= 5 else df.columns[0]
-                warehouse_dfs = [[] for _ in range(len(warehouse_sets))]
-                unclassified = []
-                for _, row in df.iterrows():
-                    val, matched = str(row[target_col]).strip(), False
-                    for i, wh_set in enumerate(warehouse_sets):
-                        if val in wh_set: warehouse_dfs[i].append(row); matched = True; break
-                    if not matched: unclassified.append(row)
-                
-                total_matched = 0
-                for i, rows in enumerate(warehouse_dfs):
-                    count = len(rows)
-                    total_matched += count
-                    self.log(f" 📊 {i+1}창고: {count}건 분류 완료")
-                
-                unclass_count = len(unclassified)
-                self.log(f" 📊 미분류: {unclass_count}건")
+            if updates:
+                doc.batch_update({"requests": all_checkbox_requests})
+                org_sheet.batch_update(updates, value_input_option='USER_ENTERED')
+            
+            for item in items: self.tree.delete(item)
+            
+            self.entry_request.delete(0, tk.END)
+            self.main_frame.focus_set() # [핵심] 전송 후에도 포커스를 초기화합니다.
+            
+            self.log(f" ✅ 모든 개인 탭 갱신 및 원본 동기화가 완료되었습니다!")
+            messagebox.showinfo("완료", "시트 전송 및 탭 색상 지정이 성공적으로 완료되었습니다.")
 
-                if total_matched == 0:
-                    self.log(" ⚠️ [안내] 시트 번호와 일치하는 데이터가 없습니다. (결과 없음)")
-
-                path = os.path.join(os.path.expanduser("~"), "Desktop", OUTPUT_FOLDER_NAME)
-                if not os.path.exists(path): os.makedirs(path)
-                fname = f"BR_통합결과_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
-                full_path = os.path.join(path, fname)
-                with pd.ExcelWriter(full_path, engine='openpyxl') as writer:
-                    for i, rows in enumerate(warehouse_dfs): pd.DataFrame(rows if rows else [["데이터 없음"]]).to_excel(writer, sheet_name=f"{i+1}창고", index=False)
-                    pd.DataFrame(unclassified if unclassified else [["데이터 없음"]]).to_excel(writer, sheet_name="미분류", index=False)
-                self.log(f" 💾 저장 완료: {fname}"); messagebox.showinfo("완료", "분류 완료 확인!"); 
-                
-                if self.open_folder_var.get():
-                    open_folder_and_select(full_path)
-        except Exception as e: self.log(f" ❌ 오류 발생: {e}")
-
-    def add_separator(self): tk.Frame(self.main_frame, height=2, bd=0, bg=BORDER_COLOR).pack(fill=tk.X, padx=5, pady=10)
+        except Exception as e:
+            self.log(f" ❌ 전송 실패: {e}")
+            messagebox.showerror("오류", f"전송 실패\n{e}")
 
 if __name__ == "__main__":
-    root = tk.Tk(); app = InvoiceSorterApp(root); root.mainloop()
+    root = ctk.CTk() 
+    app = ShiftSyncApp(root)
+    root.mainloop()
