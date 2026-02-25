@@ -1,76 +1,174 @@
-# 🌉 Bridge Rang (브릿지랑)
-
-**Google Sheets 기반 엑셀 데이터 자동 분류 자동화 솔루션 (v2.10)**
-
-Bridge Rang은 물류 및 유통 현장에서 발생하는 대량의 배송/주문 데이터를 각 목적지(창고)의 기준에 맞춰 자동으로 분류해 주는 윈도우용 데스크톱 애플리케이션입니다. 구글 스프레드시트와 실시간으로 연동하여 항상 최신 분류 기준을 유지할 수 있습니다.
-
----
-
-## ✨ 주요 기능 (Features)
-
-* **실시간 마스터 데이터 연동:** 구글 스프레드시트에 등록된 목적지별 고유 번호를 실시간으로 읽어와 분류 기준으로 삼습니다.
-* **멀티 채널 자동 분류:** 입력된 원본 엑셀 데이터를 대조하여, 각 창고별 시트와 미분류 시트로 완벽하게 분할하여 새로운 엑셀 파일로 자동 생성합니다.
-* **직관적인 GUI 환경:** 엑셀 파일 첨부뿐만 아니라 텍스트 직접 붙여넣기(우클릭 지원)를 지원하여 작업 속도를 극대화했습니다.
-* **보안 및 편의성 강화:** 사용자의 구글 서비스 계정 키(JSON)를 텍스트 형태로 간편하게 등록할 수 있으며, 설정 정보는 윈도우 시스템 폴더(AppData)에 안전하게 숨김 보관되어 바탕화면을 깔끔하게 유지합니다.
-* **작업 결과 요약:** 데이터 분류 완료 후, 각 창고별로 할당된 데이터 건수를 로그창에 즉시 요약하여 보여줍니다.
-
----
-
-## 📦 '창고(Warehouse)' 란?
-
-본 프로그램에서 '창고'는 데이터를 분류하는 **기준점이 되는 구글 스프레드시트 주소**를 의미합니다.
-1. 각 창고(스프레드시트)의 **E열(5번째 열)**에는 해당 지역/창고로 배정되어야 할 고유 번호들이 나열되어 있어야 합니다.
-2. 프로그램은 사용자가 입력한 원본 데이터의 특정 열 값과 이 창고 시트들의 번호를 대조합니다.
-3. 조건이 일치하는 데이터는 해당 창고 번호가 부여된 엑셀 시트로 자동 분류됩니다.
-
----
-
-## 🚀 설치 및 사용 방법 (How to Use)
-
-### 1. 사전 준비 (인증 키)
-* 구글 클라우드 콘솔(Google Cloud Console)에서 `Google Sheets API`와 `Google Drive API`를 활성화합니다.
-* 서비스 계정을 생성하고 **JSON 형식의 키**를 발급받습니다.
-* 기준이 될 구글 스프레드시트의 공유 설정에서 발급받은 서비스 계정(이메일)을 **편집자**로 추가합니다.
-
-### 2. 프로그램 실행
-* `BridgeRang_v2.10.exe` 실행 파일을 구동합니다. (또는 `python gui_main.py` 실행)
-* 상단의 **[JSON 키 설정]** 버튼을 눌러 발급받은 키 파일이나 텍스트를 등록합니다.
-* 엑셀 데이터를 분류할 **창고 주소(구글 스프레드시트 URL)**를 리스트에 추가합니다.
-* 원본 데이터를 엑셀 파일로 불러오거나 빈칸에 직접 붙여넣고 **[분류 시작]**을 클릭합니다.
-* 작업 완료 후 바탕화면의 `브릿지랑` 폴더에 통합 결과 엑셀 파일이 생성됩니다.
-
----
-
-## 📝 변경 내역 (v2.15)
-
-- **UI 최적화:** 한글 UI 가이드 시스템(GridOverlay) 제거 및 화면 구성 안정화
-- **입력 초기화 개선:** '입력 초기화' 버튼을 심플한 텍스트 링크(밑줄) 형태로 변경
-- **분류 시작 버튼:** 버튼 높이 2배 확대 및 아이콘 제거로 가시성/클릭 편의성 증대
-- **데이터 소스 관리:** 텍스트 붙여넣기와 파일 선택 간의 자동 충돌 방지 로직 강화
-- **기타:** 불필요한 아이콘 제거 및 전체적인 UI 밸런스 조정
-
-## 📝 변경 내역 (v2.10)
-
-- 결과 폴더명을 ‘브릿지랑’으로 변경하고 완료 후 자동 열기 옵션 추가
-- 상단 제목에서 제작자 문구 제거, 하단에 ‘제작자: mOOnster’ 표기
-- ‘분류 시작’ 버튼 색상/폰트색 조정 및 레이아웃 개선
-- 창고 리스트 섹션 접기/펼치기 기능(기본 접힘) 추가
-- 붙여넣기 섹션 UI 개선 및 기본 항상 표시로 복원
-- 상단 데이터 입력 행을 2열 그리드로 재구성(좌: 파일 선택, 우: 체크박스/시작)
-
----
-
-## 🛠️ 개발 환경 및 요구 사항 (Requirements)
-
-* Python 3.8+
-* `pandas` : 엑셀 데이터 프레임 처리
-* `gspread` : 구글 스프레드시트 API 연동
-* `google-auth` : 구글 서비스 계정 인증
-* `openpyxl` : 엑셀(.xlsx) 파일 저장 엔진
-* `tkinter` : GUI 구성 (Python 기본 내장)
-
----
-
-## 🔒 보안 주의사항 (Security Notice)
-
-본 코드를 포크(Fork)하거나 다운로드하여 사용할 경우, **구글 서비스 계정의 인증 키(`*.json`) 파일이나 내용이 깃허브 등 공개된 장소에 절대 업로드되지 않도록 주의**하십시오. (기본 제공되는 `.gitignore` 설정을 반드시 유지하시기 바랍니다.)
+# 🔄 Shift Sync (모던 UI 에디션) 
+ 
+ 구글 스프레드시트를 활용한 **팀원별 업무 할당 및 실시간 마감(체크박스) 동기화 데스크톱 애플리케이션**입니다. 
+ 관리자가 마스터 시트의 업무 리스트를 개인별로 분류하여 전송하면, 스마트폰이나 PC에서 각 근무자가 본인의 탭(시트)에 들어가 간편하게 업무 마감을 체크할 수 있습니다. 
+ 
+ ![Version](https://img.shields.io/badge/version-v4.1-blue.svg) 
+ ![Python](https://img.shields.io/badge/python-3.8%2B-green.svg) 
+ ![UI](https://img.shields.io/badge/UI-CustomTkinter-blueviolet.svg) 
+ 
+ --- 
+ 
+ ## 🖥️ 프로그램 화면 (Screenshot) 
+ ![Shift Sync Main Screen](2026-02-25%2021%2015%2057.png) 
+ 
+ --- 
+ 
+ ## ✨ 주요 기능 (Key Features) 
+ 
+ * **🎨 모던 UI 적용 (`CustomTkinter`)**: 기존의 딱딱한 윈도우 창을 벗어나, 둥근 모서리와 세련된 색감을 갖춘 트렌디한 디자인 제공. 
+ * **📑 개인별 시트(탭) 자동 분리 및 생성**: [전송] 버튼 클릭 시, 원본 데이터의 담당자를 분석하여 하단에 `이름(근무요청)` 형태의 개별 탭을 자동 생성 및 초기화. 
+ * **🌈 탭 색상 자동 배색**: 생성된 개인별 탭에 눈에 띄는 파스텔톤 색상을 자동으로 칠해주어 시인성 극대화. 
+ * **🔄 양방향 실시간 동기화 (Apps Script 연동)**: 개인 시트에서 업무 마감(체크박스) 시 원본 시트에 즉각 반영되며, 반대로 원본 시트에서 체크해도 개인 시트에 동기화. 
+ * **🔗 동적 주소(URL) 저장**: 대상 구글 시트 주소가 바뀌어도 프로그램 내에서 바로 입력 및 저장이 가능하여 유연성 확보. 
+ * **📝 직관적인 요청사항 수정**: 리스트 더블클릭 또는 하단 전용 입력란(안내 문구 포함)을 통해 개별 업무의 요청사항을 쉽게 수정 후 전송 가능. 
+ 
+ --- 
+ 
+ ## 🚀 시작하기 (Getting Started) 
+ 
+ ### 1. 실행 파일(.exe)로 바로 사용하기 
+ 파이썬 환경을 구축할 필요 없이, 우측의 **[Releases]** 탭에서 최신 버전의 `ShiftSync_v4.1.exe` 파일을 다운로드하여 실행하세요. (실행 시 콘솔 창이 뜨지 않는 단일 파일입니다.) 
+ 
+ ### 2. 소스 코드로 직접 실행하기 (개발자용) 
+ 파이썬이 설치되어 있다면 아래 패키지를 설치한 후 스크립트를 실행할 수 있습니다. 
+ ```bash 
+ # 필수 라이브러리 설치 
+ pip install pandas gspread google-auth customtkinter 
+ ```
+ 
+ # 프로그램 실행 
+ ```bash
+ python gui_main.py 
+ ```
+ 
+ ⚙️ 사전 설정 (구글 시트 연동) 
+ 이 프로그램이 정상 작동하려면 구글 서비스 계정(JSON 키)과 구글 시트 내의 앱스 스크립트 설정이 반드시 필요합니다. 
+ 
+ Step 1. 구글 서비스 계정 (JSON 키) 등록 
+ 구글 클라우드 콘솔에서 발급받은 서비스 계정의 JSON 키 파일(또는 텍스트)을 준비합니다. 
+ 
+ 타겟팅할 구글 스프레드시트의 우측 상단 [공유] 버튼을 누르고, 해당 서비스 계정의 이메일 주소를 '편집자' 권한으로 초대합니다. 
+ 
+ 프로그램 실행 후 우측 상단의 [JSON 키 설정] 버튼을 눌러 키를 등록합니다. 
+ 
+ Step 2. 구글 Apps Script 연동 (체크박스 동기화 핵심) 
+ 원본 시트와 개인별 탭 간의 실시간 체크박스 연동을 위해 시트에 스크립트를 심어주어야 합니다. 
+ 
+ 사용할 구글 시트 상단 메뉴에서 **[확장 프로그램] ➡️ [Apps Script]**를 클릭합니다. 
+ 
+ 기존에 적혀있는 코드를 모두 지우고, 아래의 양방향 동기화 코드를 복사하여 붙여넣고 저장(💾)합니다. 
+ 
+ <details> 
+ <summary><b>💻 Apps Script 코드 보기 (클릭하여 펼치기)</b></summary> 
+ <div markdown="1"> 
+ 
+ ```javascript 
+ function onEdit(e) { 
+   if (!e || !e.range) return; 
+ 
+   var sheet = e.source.getActiveSheet(); 
+   var sheetName = sheet.getName(); 
+   var range = e.range; 
+   var val = e.value; 
+ 
+   if (val !== "TRUE" && val !== "FALSE") return; 
+ 
+   var orgNames = ["근무표의 사본", "근무표사본", "근무표"]; 
+   var isOrgSheet = orgNames.indexOf(sheetName) > -1; 
+ 
+   // 1. [원본 시트] 에서 체크했을 때 -> [해당 담당자 이름(근무요청) 탭] 으로 동기화 
+   if (isOrgSheet) { 
+     var row = range.getRow(); 
+     var col = range.getColumn(); 
+     
+     if (row < 6) return; 
+ 
+     var dateVal = sheet.getRange(row, 1).getDisplayValue(); 
+     var shopVal = sheet.getRange(row, 2).getDisplayValue(); 
+     var assignee = sheet.getRange(row, col - 1).getDisplayValue(); 
+     var taskName = sheet.getRange(3, col - 1).getDisplayValue(); 
+ 
+     if (!dateVal || !assignee) return; 
+ 
+     var targetSheetName = assignee + "(근무요청)"; 
+     var targetSheet = e.source.getSheetByName(targetSheetName); 
+     
+     if (!targetSheet) return; 
+ 
+     var data = targetSheet.getDataRange().getDisplayValues(); 
+     var isFound = false; 
+ 
+     for (var i = 1; i < data.length; i++) { 
+       if (data[i][0] === dateVal && data[i][2] === taskName) { 
+          targetSheet.getRange(i + 1, 6).setValue(val === "TRUE"); 
+          isFound = true; 
+          break; 
+       } 
+     } 
+     
+     if (!isFound && val === "TRUE") { 
+         targetSheet.appendRow([dateVal, shopVal, taskName, assignee, "", true]); 
+         targetSheet.getRange(targetSheet.getLastRow(), 6).insertCheckboxes(); 
+     } 
+   } 
+ 
+   // 2. [아무 개인 시트] 에서 체크했을 때 -> [원본 시트] 로 동기화 
+   else { 
+     var col = range.getColumn(); 
+     var row = range.getRow(); 
+     var headerCheck = sheet.getRange(1, 6).getDisplayValue(); 
+     
+     if (col === 6 && row > 1 && headerCheck === "종료여부") { 
+        var dateVal = sheet.getRange(row, 1).getDisplayValue(); 
+        var taskName = sheet.getRange(row, 3).getDisplayValue(); 
+        var assignee = sheet.getRange(row, 4).getDisplayValue(); 
+        
+        var orgSheet = null; 
+        for (var i = 0; i < orgNames.length; i++) { 
+          orgSheet = e.source.getSheetByName(orgNames[i]); 
+          if (orgSheet) break; 
+        } 
+        if (!orgSheet) return; 
+        
+        var orgData = orgSheet.getDataRange().getDisplayValues(); 
+        
+        for (var r = 5; r < orgData.length; r++) { 
+          if (orgData[r][0] === dateVal) { 
+             for (var c = 1; c < orgData[r].length; c++) { 
+                if (orgData[r][c] === assignee && orgData[2][c] === taskName) { 
+                   orgSheet.getRange(r + 1, c + 2).setValue(val === "TRUE"); 
+                   return; 
+                } 
+             } 
+          } 
+        } 
+     } 
+   } 
+ } 
+ ``` 
+ </div> 
+ </details> 
+ 
+ 🛠️ 빌드 (EXE 파일 만들기) 
+ 코드를 수정하고 다시 .exe 파일로 만들고 싶다면, 루트 디렉토리에서 아래 명령어를 실행하세요. 
+ 
+ ```bash 
+ pyinstaller --noconsole --onefile --name "ShiftSync_v4.1" gui_main.py 
+ ``` 
+ --noconsole: 실행 시 검은색 터미널(CMD) 창을 숨깁니다. 
+ 
+ 빌드가 완료되면 dist/ 폴더 안에 실행 파일이 생성됩니다. 
+ 
+ 📝 릴리즈 노트 (Change Log) 
+ v4.1: 모던 UI 입력란의 플레이스홀더(안내 문구) 색상 버그 수정 및 포커스 로직 개선 
+ 
+ v4.0: CustomTkinter 라이브러리 도입으로 UI 전면 개편 (세련된 버튼 및 색상 테마 적용) 
+ 
+ v3.0: 구글 시트 대상 주소(URL) 입력란 추가 및 설정 저장 기능 반영 
+ 
+ v2.2: 전송 시 하단 탭 파스텔톤 자동 배색 기능 추가 
+ 
+ v2.1: 개인별 탭 이름을 이름(근무요청) 형식으로 자동 생성하도록 개편 
+ 
+ Created by mOOnster 
